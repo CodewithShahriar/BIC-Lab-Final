@@ -1,4 +1,4 @@
-# BIC Lab Final
+# BIC Lab Final: Motif Finding & Genome Assembly Algorithms
 
 ## Helper Functions
 
