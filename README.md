@@ -1,195 +1,91 @@
 # BIC Lab Final: Motif Finding & Genome Assembly Algorithms
 
+A collection of Python implementations of core bioinformatics algorithms, covering **motif finding** and **genome assembly** (k-mer composition, overlap graphs, De Bruijn graphs, Eulerian paths/cycles). Everything is written in pure Python using only the standard library.
+
+## Contents
+
+| # | Algorithm | Main function(s) |
+|---|-----------|------------------|
+| 1 | Randomized Motif Search | `randomized_motif_search`, `repeated_randomized_motif_search` |
+| 2 | Gibbs Sampler | `gibbs_sampler`, `repeated_gibbs_sampler` |
+| 3 | Distance Between Pattern and Strings | `distance_between_pattern_and_strings` |
+| 4 | k-mer Composition of a String | `kmer_composition` |
+| 5 | String from a Genome Path | `genome_path_to_string` |
+| 6 | Overlap Graph of k-mers | `overlap_graph` |
+| 7 | De Bruijn Graph of a String | `de_bruijn_from_string` |
+| 8 | De Bruijn Graph of a k-mer Collection | `de_bruijn_from_kmers` |
+| 9 | Eulerian Cycle | `eulerian_cycle` |
+| 10 | Eulerian Path | `eulerian_path` |
+| 11 | String Reconstruction from k-mer Composition | `string_reconstruction` |
+| 12 | k-Universal Circular String | `k_universal_circular_string` |
+
+## Requirements
+
+- Python 3.8+
+- Jupyter Notebook / JupyterLab / Google Colab
+- No external libraries needed (uses `random` and `collections` only)
+
+## How to Run
+
+```bash
+git clone <your-repo-url>
+cd <your-repo-folder>
+jupyter notebook BIC_Lab_Final.ipynb
+```
+
+Or upload `BIC_Lab_Final.ipynb` to [Google Colab](https://colab.research.google.com/) and run all cells.
+
 ## Helper Functions
 
-```python
-import random
-from collections import defaultdict, Counter
+- `read_lines(text)` – splits a multi-line input string into a list of non-empty, stripped lines.
+- `format_adjacency(graph)` – prints a graph as `node -> neighbor1,neighbor2`.
 
+Each problem stores its sample data in an `input = """..."""` string and parses it with `read_lines`, so you can replace the sample with your own dataset.
 
-def read_lines(text):
-    return [line.strip() for line in text.strip().splitlines() if line.strip()]
+## Algorithm Details
 
+### 1. Randomized Motif Search
+Starts with random k-mers from each DNA string, then repeatedly builds a profile matrix (with **Laplace pseudocounts**) and picks the most probable k-mer from each string until the score stops improving. The search is repeated (default 1000 runs) and the best-scoring motif set is returned.
 
-def format_adjacency(graph):
-    lines = []
-    for node in sorted(graph):
-        if graph[node]:
-            lines.append(f"{node} -> {','.join(graph[node])}")
-    return "\n".join(lines)
-```
+- **Input:** `k t` followed by `t` DNA strings
+- **Output:** best motifs and their score
 
-## Implement RandomizedMotifSearch
+### 2. Gibbs Sampler
+Starts from random motifs. In each of `N` iterations, one string is removed at random, a profile is built from the rest, and a new k-mer is sampled from that string in proportion to its probability under the profile. Repeated for 20 random starts.
 
-```python
-def score(motifs):
-    total = 0
-    for column in zip(*motifs):
-        most_common_count = Counter(column).most_common(1)[0][1]
-        total += len(motifs) - most_common_count
-    return total
+- **Input:** `k t N` followed by `t` DNA strings
+- **Output:** best motifs and their score
 
+### 3. Distance Between Pattern and Strings
+For a given pattern, finds the minimum Hamming distance to any k-mer in each DNA string and sums these distances.
 
-def profile_with_pseudocounts(motifs):
-    k = len(motifs[0])
-    profile = []
-    for j in range(k):
-        counts = {base: 1 for base in "ACGT"}
-        for motif in motifs:
-            counts[motif[j]] += 1
-        total = len(motifs) + 4
-        profile.append({base: counts[base] / total for base in "ACGT"})
-    return profile
+### 4. k-mer Composition
+Returns all overlapping k-mers of a string.
 
+### 5. String from Genome Path
+Reconstructs a string from an ordered list of overlapping k-mers.
 
-def kmer_probability(kmer, profile):
-    p = 1.0
-    for j, base in enumerate(kmer):
-        p *= profile[j][base]
-    return p
+### 6. Overlap Graph
+Connects k-mer `A` to k-mer `B` if the suffix of `A` equals the prefix of `B`.
 
+### 7 & 8. De Bruijn Graph
+Nodes are (k-1)-mers and each k-mer is an edge from its prefix to its suffix. Built either directly from a string or from a collection of k-mers.
 
-def profile_most_probable_kmer(text, k, profile):
-    best_kmer, best_p = text[:k], -1.0
-    for i in range(len(text) - k + 1):
-        kmer = text[i:i + k]
-        p = kmer_probability(kmer, profile)
-        if p > best_p:
-            best_kmer, best_p = kmer, p
-    return best_kmer
+### 9. Eulerian Cycle
+Finds a cycle that visits every edge exactly once, using an iterative stack-based (Hierholzer's) approach.
 
+### 10. Eulerian Path
+Finds the start node (out-degree minus in-degree equals 1) and runs the Eulerian cycle routine from it.
 
-def randomized_motif_search(dna, k, t):
-    motifs = []
-    for seq in dna:
-        start = random.randint(0, len(seq) - k)
-        motifs.append(seq[start:start + k])
-    best_motifs = motifs
-    while True:
-        profile = profile_with_pseudocounts(motifs)
-        motifs = [profile_most_probable_kmer(seq, k, profile) for seq in dna]
-        if score(motifs) < score(best_motifs):
-            best_motifs = motifs
-        else:
-            return best_motifs
+### 11. String Reconstruction
+Builds a De Bruijn graph from k-mers, finds an Eulerian path, and converts the path back to a string. Also verifies that the reconstructed string's composition matches the input.
 
+### 12. k-Universal Circular String
+Builds the binary De Bruijn graph of all `2^k` binary k-mers, finds an Eulerian cycle, and returns a circular string that contains every binary k-mer exactly once. Includes a validator `is_k_universal_circular`.
 
-def repeated_randomized_motif_search(dna, k, t, runs=1000):
-    best = None
-    for _ in range(runs):
-        motifs = randomized_motif_search(dna, k, t)
-        if best is None or score(motifs) < score(best):
-            best = motifs
-    return best
-
-
-input = """
-8 5
-CGCCCCTCTCGGGGGTGTTCAGTAAACGGCCA
-GGGCGAGGTATGTGTAAGTGCCAAGGTGCCAG
-TAGTACCGAGACCGAAAGAAGTATACAGGCGT
-TAGATCAAGTTTCAGGTGCACGTCGGTGAACC
-AATCCACCAGCTCCACGTGCAATGTTGGCCTA
-"""
-lines = read_lines(input)
-k, t = map(int, lines[0].split())
-dna = lines[1:1 + t]
-
-random.seed(0)
-result = repeated_randomized_motif_search(dna, k, t)
-print("\n".join(result))
-print("score =", score(result))
-```
-
-## Implement GibbsSampler
+## Example
 
 ```python
-def profile_random_kmer(text, k, profile):
-    kmers = [text[i:i + k] for i in range(len(text) - k + 1)]
-    weights = [kmer_probability(kmer, profile) for kmer in kmers]
-    return random.choices(kmers, weights=weights, k=1)[0]
-
-
-def gibbs_sampler(dna, k, t, n):
-    motifs = []
-    for seq in dna:
-        start = random.randint(0, len(seq) - k)
-        motifs.append(seq[start:start + k])
-    best_motifs = motifs[:]
-    best_score = score(best_motifs)
-
-    for _ in range(n):
-        i = random.randrange(t)
-        others = motifs[:i] + motifs[i + 1:]
-        profile = profile_with_pseudocounts(others)
-        motifs[i] = profile_random_kmer(dna[i], k, profile)
-        s = score(motifs)
-        if s < best_score:
-            best_motifs, best_score = motifs[:], s
-    return best_motifs
-
-
-def repeated_gibbs_sampler(dna, k, t, n, starts=20):
-    best = None
-    for _ in range(starts):
-        motifs = gibbs_sampler(dna, k, t, n)
-        if best is None or score(motifs) < score(best):
-            best = motifs
-    return best
-
-
-input = """
-8 5 100
-CGCCCCTCTCGGGGGTGTTCAGTAAACGGCCA
-GGGCGAGGTATGTGTAAGTGCCAAGGTGCCAG
-TAGTACCGAGACCGAAAGAAGTATACAGGCGT
-TAGATCAAGTTTCAGGTGCACGTCGGTGAACC
-AATCCACCAGCTCCACGTGCAATGTTGGCCTA
-"""
-lines = read_lines(input)
-k, t, n = map(int, lines[0].split())
-dna = lines[1:1 + t]
-
-random.seed(1)
-result = repeated_gibbs_sampler(dna, k, t, n)
-print("\n".join(result))
-print("score =", score(result))
-```
-
-## Implement DistanceBetweenPatternAndStrings
-
-```python
-def hamming_distance(a, b):
-    return sum(1 for x, y in zip(a, b) if x != y)
-
-
-def distance_between_pattern_and_strings(pattern, dna):
-    k = len(pattern)
-    total = 0
-    for text in dna:
-        best = min(hamming_distance(pattern, text[i:i + k])
-                   for i in range(len(text) - k + 1))
-        total += best
-    return total
-
-
-input = """
-AAA
-TTACCTTAAC GATATCTGTC ACGGCGTTCG CCCTAAAGAG CGTCAGAGGT
-"""
-lines = read_lines(input)
-pattern = lines[0]
-dna = " ".join(lines[1:]).split()
-print(distance_between_pattern_and_strings(pattern, dna))
-```
-
-## Generate the k-mer Composition of a String
-
-```python
-def kmer_composition(text, k):
-    return [text[i:i + k] for i in range(len(text) - k + 1)]
-
-
 input = """
 5
 CAATCCAAC
@@ -200,243 +96,20 @@ text = lines[1]
 print("\n".join(kmer_composition(text, k)))
 ```
 
-## Reconstruct a String from its Genome Path
-
-```python
-def genome_path_to_string(path):
-    text = path[0]
-    for kmer in path[1:]:
-        text += kmer[-1]
-    return text
-
-
-input = """
-ACCGA
-CCGAA
-CGAAG
-GAAGC
-AAGCT
-"""
-path = read_lines(input)
-print(genome_path_to_string(path))
+**Output**
+```
+CAATC
+AATCC
+ATCCA
+TCCAA
+CCAAC
 ```
 
-## Construct the Overlap Graph of a Collection of k-mers
+## Notes
 
-```python
-def overlap_graph(patterns):
-    by_prefix = defaultdict(list)
-    for p in patterns:
-        by_prefix[p[:-1]].append(p)
+- Randomized Motif Search and Gibbs Sampler are stochastic. Seeds are fixed (`random.seed(0)` and `random.seed(1)`) so results are reproducible; change the seed or increase the number of runs/starts for different or better results.
+- Eulerian cycle and path outputs may differ from other valid answers, since multiple correct paths can exist.
 
-    graph = {}
-    for p in patterns:
-        suffix = p[1:]
-        neighbours = sorted(set(by_prefix.get(suffix, [])))
-        if neighbours:
-            graph.setdefault(p, [])
-            for q in neighbours:
-                if q not in graph[p]:
-                    graph[p].append(q)
-    return graph
+## License
 
-
-input = """
-ATGCG
-GCATG
-CATGC
-AGGCA
-GGCAT
-"""
-patterns = read_lines(input)
-graph = overlap_graph(patterns)
-for node in sorted(graph):
-    for nb in graph[node]:
-        print(f"{node} -> {nb}")
-```
-
-## Construct the De Bruijn Graph of a String
-
-```python
-def de_bruijn_from_string(text, k):
-    graph = defaultdict(list)
-    for i in range(len(text) - k + 1):
-        kmer = text[i:i + k]
-        graph[kmer[:-1]].append(kmer[1:])
-    return {node: sorted(nbs) for node, nbs in graph.items()}
-
-
-input = """
-4
-AAGATTCTCTAAGA
-"""
-lines = read_lines(input)
-k = int(lines[0])
-text = lines[1]
-print(format_adjacency(de_bruijn_from_string(text, k)))
-```
-
-## Construct the De Bruijn Graph of a Collection of k-mers
-
-```python
-def de_bruijn_from_kmers(patterns):
-    graph = defaultdict(list)
-    for kmer in patterns:
-        graph[kmer[:-1]].append(kmer[1:])
-    return {node: sorted(nbs) for node, nbs in graph.items()}
-
-
-input = """
-GAGG
-CAGG
-GGGG
-GGGA
-CAGG
-AGGG
-GGAG
-"""
-patterns = read_lines(input)
-print(format_adjacency(de_bruijn_from_kmers(patterns)))
-```
-
-## Find an Eulerian Cycle in a Graph
-
-```python
-def parse_adjacency_list(text):
-    graph = defaultdict(list)
-    for line in read_lines(text):
-        left, right = line.split("->")
-        graph[left.strip()].extend(x.strip() for x in right.split(","))
-    return graph
-
-
-def eulerian_cycle(graph, start=None):
-    remaining = {u: list(vs) for u, vs in graph.items()}
-    if start is None:
-        start = next(iter(remaining))
-    stack = [start]
-    cycle = []
-    while stack:
-        u = stack[-1]
-        if remaining.get(u):
-            v = remaining[u].pop()
-            stack.append(v)
-        else:
-            cycle.append(stack.pop())
-    return cycle[::-1]
-
-
-input = """
-0 -> 3
-1 -> 0
-2 -> 1,6
-3 -> 2
-4 -> 2
-5 -> 4
-6 -> 5,8
-7 -> 9
-8 -> 7
-9 -> 6
-"""
-graph = parse_adjacency_list(input)
-cycle = eulerian_cycle(graph, start="6")
-print("->".join(cycle))
-print("edges used:", len(cycle) - 1, "| edges in graph:", sum(len(v) for v in graph.values()))
-```
-
-## Find an Eulerian Path in a Graph
-
-```python
-def find_path_endpoints(graph):
-    out_deg = Counter()
-    in_deg = Counter()
-    for u, vs in graph.items():
-        out_deg[u] += len(vs)
-        for v in vs:
-            in_deg[v] += 1
-    nodes = set(out_deg) | set(in_deg)
-    start = end = None
-    for node in nodes:
-        if out_deg[node] - in_deg[node] == 1:
-            start = node
-        elif in_deg[node] - out_deg[node] == 1:
-            end = node
-    if start is None:
-        start = next(iter(graph))
-    return start, end
-
-
-def eulerian_path(graph):
-    start, _ = find_path_endpoints(graph)
-    return eulerian_cycle(graph, start=start)
-
-
-input = """
-0 -> 2
-1 -> 3
-2 -> 1
-3 -> 0,4
-6 -> 3,7
-7 -> 8
-8 -> 9
-9 -> 6
-"""
-graph = parse_adjacency_list(input)
-print("->".join(eulerian_path(graph)))
-```
-
-## Reconstruct a String from its k-mer Composition
-
-```python
-def string_reconstruction(patterns):
-    graph = defaultdict(list)
-    for kmer in patterns:
-        graph[kmer[:-1]].append(kmer[1:])
-    path = eulerian_path(graph)
-    return genome_path_to_string(path)
-
-
-input = """
-4
-CTTA
-ACCA
-TACC
-GGCT
-GCTT
-TTAC
-"""
-lines = read_lines(input)
-k = int(lines[0])
-patterns = lines[1:]
-text = string_reconstruction(patterns)
-print(text)
-print("composition matches:", sorted(kmer_composition(text, k)) == sorted(patterns))
-```
-
-## Find a k-Universal Circular String
-
-```python
-def k_universal_circular_string(k):
-    kmers = [format(i, f"0{k}b") for i in range(2 ** k)]
-    graph = defaultdict(list)
-    for kmer in kmers:
-        graph[kmer[:-1]].append(kmer[1:])
-    cycle = eulerian_cycle(graph)
-    linear = genome_path_to_string(cycle)
-    return linear[:2 ** k]
-
-
-def is_k_universal_circular(s, k):
-    wrapped = s + s[:k - 1]
-    found = [wrapped[i:i + k] for i in range(len(s))]
-    return len(found) == 2 ** k and len(set(found)) == 2 ** k
-
-
-input = """
-4
-"""
-k = int(read_lines(input)[0])
-s = k_universal_circular_string(k)
-print(s)
-print("valid:", is_k_universal_circular(s, k))
-```
+This project is for educational / lab purposes.
